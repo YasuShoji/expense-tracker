@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>精算メモ帳</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --ink: #2b2b28;
+    --paper: #faf7f0;
+    --line: #d8d2c4;
+    --accent: #b5651d;
+    --accent-soft: #f0e2d2;
+    --muted: #8a8378;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 16px;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin: 8px 0 4px;
+    letter-spacing: 0.02em;
+  }
+  .sub {
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin-bottom: 16px;
+  }
+  .card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .grid .full { grid-column: 1 / -1; }
+  label {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  input, select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 0.9rem;
+    background: #fff;
+    color: var(--ink);
+  }
+  input:focus, select:focus {
+    outline: 2px solid var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .checkbox-row input { width: auto; }
+  .checkbox-row label { margin: 0; font-size: 0.85rem; color: var(--ink); }
+  button {
+    border: none;
+    border-radius: 6px;
+    padding: 10px 16px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-add {
+    background: var(--accent);
+    color: #fff;
+    width: 100%;
+    margin-top: 12px;
+  }
+  .btn-add:active { opacity: 0.85; }
+  .month-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 20px 0 8px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--ink);
+  }
+  .month-header h2 {
+    font-size: 1.05rem;
+    margin: 0;
+  }
+  .month-total {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.85rem;
+    gap: 10px;
+  }
+  .item:last-child { border-bottom: none; }
+  .item-main { flex: 1; }
+  .item-date { color: var(--muted); font-size: 0.75rem; }
+  .item-desc { font-weight: 600; margin: 2px 0; }
+  .item-meta { color: var(--muted); font-size: 0.75rem; line-height: 1.4; }
+  .tag {
+    display: inline-block;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.7rem;
+    margin-right: 4px;
+  }
+  .item-amount {
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .item-del {
+    background: none;
+    color: var(--muted);
+    font-size: 0.75rem;
+    padding: 4px 6px;
+    text-decoration: underline;
+  }
+  .empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 32px 0;
+    font-size: 0.85rem;
+  }
+  .export-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .btn-export {
+    background: var(--ink);
+    color: #fff;
+    flex: 1;
+  }
+  .note {
+    font-size: 0.72rem;
+    color: var(--muted);
+    text-align: center;
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+<h1>精算メモ帳</h1>
+<div class="sub">忘れた精算を月ごとにまとめて記録</div>
+
+<div class="card" id="settings-card">
+  <label>クラウド保存先（Google スプレッドシート連携 URL）</label>
+  <input type="text" id="f-gas-url" placeholder="https://script.google.com/macros/s/.../exec">
+  <button class="btn-add" style="margin-top:8px;" onclick="saveSettings()">保存して読み込む</button>
+  <div class="note" id="sync-status" style="margin-top:8px;"></div>
+</div>
+
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>日付</label>
+      <input type="date" id="f-date">
+    </div>
+    <div>
+      <label>組織</label>
+      <select id="f-org">
+        <option value="ALIVE">ALIVE</option>
+        <option value="100DIVE">100DIVE</option>
+        <option value="CONNECTIVE">CONNECTIVE</option>
+        <option value="個人">個人</option>
+      </select>
+    </div>
+    <div>
+      <label>勘定項目</label>
+      <select id="f-category">
+        <option value="交通費">交通費</option>
+        <option value="会議費">会議費</option>
+        <option value="消耗品費">消耗品費</option>
+        <option value="通信費">通信費</option>
+        <option value="接待交際費">接待交際費</option>
+        <option value="雑費">雑費</option>
+      </select>
+    </div>
+    <div class="full" id="transport-detail" style="display:none;">
+      <label>交通費詳細（起点 → 行き先）</label>
+      <div class="grid">
+        <input type="text" id="f-from" placeholder="起点（例：渋谷駅）">
+        <input type="text" id="f-to" placeholder="行き先（例：六本木オフィス）">
+      </div>
+    </div>
+    <div class="full">
+      <label>内容</label>
+      <input type="text" id="f-desc" placeholder="例：クライアント訪問">
+    </div>
+    <div>
+      <label>金額（円）</label>
+      <input type="number" id="f-amount" placeholder="0" inputmode="numeric">
+    </div>
+    <div>
+      <label>消費税</label>
+      <select id="f-tax">
+        <option value="10%">10%</option>
+        <option value="8%">8%（軽減税率）</option>
+        <option value="非課税">非課税</option>
+      </select>
+    </div>
+    <div class="full checkbox-row">
+      <input type="checkbox" id="f-invoice">
+      <label for="f-invoice">適格請求書（インボイス）あり</label>
+    </div>
+  </div>
+  <button class="btn-add" onclick="addItem()">追加する</button>
+</div>
+
+<div class="export-bar">
+  <button class="btn-export" onclick="exportExcel()">Excelに出力</button>
+</div>
+<div class="note">※クラウド保存先を設定すると、入力内容は自動でスプレッドシートに追加されます。未設定の場合はこのアプリを閉じるとデータは消えます</div>
+
+<div id="list"></div>
+
+<script>
+let items = [];
+let gasUrl = '';
+
+const catSelect = document.getElementById('f-category');
+const transportBox = document.getElementById('transport-detail');
+catSelect.addEventListener('change', () => {
+  transportBox.style.display = catSelect.value === '交通費' ? 'block' : 'none';
+});
+
+function setStatus(msg) {
+  document.getElementById('sync-status').textContent = msg;
+}
+
+async function saveSettings() {
+  gasUrl = document.getElementById('f-gas-url').value.trim();
+  try {
+    await window.storage.set('gas-url', gasUrl);
+  } catch (e) { /* ignore */ }
+  if (gasUrl) {
+    await loadFromCloud();
+  } else {
+    setStatus('クラウド未設定（このブラウザのみに保存されます）');
+  }
+}
+
+async function loadFromCloud() {
+  if (!gasUrl) return;
+  setStatus('読み込み中...');
+  try {
+    const res = await fetch(gasUrl);
+    const data = await res.json();
+    items = (data.items || []).map(normalizeItem);
+    setStatus(`同期済み（${items.length}件）`);
+    render();
+  } catch (e) {
+    setStatus('読み込みに失敗しました。URLを確認してください');
+  }
+}
+
+function normalizeItem(row) {
+  return {
+    date: row.date || '',
+    org: row.org || '個人',
+    category: row.category || '雑費',
+    desc: row.desc || '',
+    amount: Number(row.amount) || 0,
+    tax: row.tax || '10%',
+    invoice: !!row.invoice,
+    transport: row.category === '交通費' ? { from: row.from || '', to: row.to || '' } : null
+  };
+}
+
+async function init() {
+  try {
+    const stored = await window.storage.get('gas-url');
+    if (stored && stored.value) {
+      gasUrl = stored.value;
+      document.getElementById('f-gas-url').value = gasUrl;
+      await loadFromCloud();
+    } else {
+      setStatus('クラウド未設定（このブラウザのみに保存されます）');
+    }
+  } catch (e) {
+    setStatus('クラウド未設定（このブラウザのみに保存されます）');
+  }
+  render();
+}
+
+function fmt(n) {
+  return '¥' + Number(n).toLocaleString('ja-JP');
+}
+
+function monthKey(dateStr) {
+  if (!dateStr) return '日付未設定';
+  const [y, m] = dateStr.split('-');
+  return `${y}年${m}月`;
+}
+
+async function addItem() {
+  const date = document.getElementById('f-date').value;
+  const org = document.getElementById('f-org').value;
+  const category = catSelect.value;
+  const desc = document.getElementById('f-desc').value.trim();
+  const amount = document.getElementById('f-amount').value;
+  const tax = document.getElementById('f-tax').value;
+  const invoice = document.getElementById('f-invoice').checked;
+  const from = document.getElementById('f-from').value.trim();
+  const to = document.getElementById('f-to').value.trim();
+
+  if (!date) { alert('日付を入力してください'); return; }
+  if (!amount || Number(amount) <= 0) { alert('金額を入力してください'); return; }
+  if (!desc) { alert('内容を入力してください'); return; }
+
+  const newItem = {
+    date, org, category, desc, amount: Number(amount), tax, invoice,
+    transport: category === '交通費' ? { from, to } : null
+  };
+
+  items.push(newItem);
+
+  document.getElementById('f-desc').value = '';
+  document.getElementById('f-amount').value = '';
+  document.getElementById('f-from').value = '';
+  document.getElementById('f-to').value = '';
+  document.getElementById('f-invoice').checked = false;
+
+  render();
+
+  if (gasUrl) {
+    setStatus('送信中...');
+    try {
+      await fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          date: newItem.date,
+          org: newItem.org,
+          category: newItem.category,
+          from: newItem.transport ? newItem.transport.from : '',
+          to: newItem.transport ? newItem.transport.to : '',
+          desc: newItem.desc,
+          tax: newItem.tax,
+          invoice: newItem.invoice,
+          amount: newItem.amount
+        })
+      });
+      setStatus('スプレッドシートに保存しました');
+    } catch (e) {
+      setStatus('送信に失敗しました（この端末には残っています）');
+    }
+  }
+}
+
+function deleteItem(idx) {
+  items.splice(idx, 1);
+  render();
+  if (gasUrl) {
+    setStatus('削除はこの画面のみです（スプレッドシート側は直接編集してください）');
+  }
+}
+
+function render() {
+  const list = document.getElementById('list');
+  if (items.length === 0) {
+    list.innerHTML = '<div class="empty">まだ記録がありません。上のフォームから追加してください</div>';
+    return;
+  }
+
+  const orgOrder = ['ALIVE', '100DIVE', 'CONNECTIVE', '個人'];
+  const sorted = [...items].sort((a, b) => {
+    const oa = orgOrder.indexOf(a.org), ob = orgOrder.indexOf(b.org);
+    if (oa !== ob) return oa - ob;
+    return a.date < b.date ? 1 : -1;
+  });
+
+  const groups = {};
+  sorted.forEach(item => {
+    const key = `${item.org}　${monthKey(item.date)}`;
+    if (!groups[key]) groups[key] = [];
+    const originalIdx = items.indexOf(item);
+    groups[key].push({ ...item, originalIdx });
+  });
+
+  let html = '';
+  Object.keys(groups).forEach(groupKey => {
+    const groupItems = groups[groupKey];
+    const total = groupItems.reduce((sum, it) => sum + it.amount, 0);
+    html += `<div class="month-header"><h2>${groupKey}</h2><div class="month-total">${fmt(total)}</div></div>`;
+    groupItems.forEach(item => {
+      const transportInfo = item.transport && (item.transport.from || item.transport.to)
+        ? `${item.transport.from || '?'} → ${item.transport.to || '?'}　` : '';
+      html += `
+        <div class="item">
+          <div class="item-main">
+            <div class="item-date">${item.date}</div>
+            <div class="item-desc">${escapeHtml(item.desc)}</div>
+            <div class="item-meta">
+              <span class="tag">${item.category}</span>
+              <span class="tag">${item.tax}</span>
+              ${item.invoice ? '<span class="tag">適格</span>' : ''}
+              <br>${transportInfo}
+            </div>
+          </div>
+          <div>
+            <div class="item-amount">${fmt(item.amount)}</div>
+            <button class="item-del" onclick="deleteItem(${item.originalIdx})">削除</button>
+          </div>
+        </div>`;
+    });
+  });
+  list.innerHTML = html;
+}
+
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+function exportExcel() {
+  if (items.length === 0) { alert('記録がありません'); return; }
+
+  const orgOrder = ['ALIVE', '100DIVE', 'CONNECTIVE', '個人'];
+
+  const rows = [...items]
+    .sort((a, b) => {
+      const oa = orgOrder.indexOf(a.org), ob = orgOrder.indexOf(b.org);
+      if (oa !== ob) return oa - ob;
+      return a.date < b.date ? -1 : 1;
+    })
+    .map(item => ({
+      '組織': item.org,
+      '日付': item.date,
+      '勘定項目': item.category,
+      '交通費詳細（起点）': item.transport ? item.transport.from : '',
+      '交通費詳細（行き先）': item.transport ? item.transport.to : '',
+      '内容': item.desc,
+      '消費税': item.tax,
+      '適格請求書': item.invoice ? '有' : '無',
+      '金額': item.amount
+    }));
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [
+    { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 14 },
+    { wch: 24 }, { wch: 8 }, { wch: 10 }, { wch: 10 }
+  ];
+  ws['!autofilter'] = { ref: `A1:I${rows.length + 1}` };
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '精算一覧');
+
+  // 組織×月の集計
+  const summaryMap = {};
+  items.forEach(item => {
+    const month = monthKey(item.date);
+    const key = `${item.org}__${month}`;
+    if (!summaryMap[key]) summaryMap[key] = { org: item.org, month, count: 0, total: 0 };
+    summaryMap[key].count += 1;
+    summaryMap[key].total += item.amount;
+  });
+  const summaryRows = Object.values(summaryMap)
+    .sort((a, b) => {
+      const oa = orgOrder.indexOf(a.org), ob = orgOrder.indexOf(b.org);
+      if (oa !== ob) return oa - ob;
+      return a.month.localeCompare(b.month);
+    })
+    .map(s => ({ '組織': s.org, '月': s.month, '件数': s.count, '合計金額': s.total }));
+
+  const ws2 = XLSX.utils.json_to_sheet(summaryRows);
+  ws2['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 8 }, { wch: 12 }];
+  XLSX.utils.book_append_sheet(wb, ws2, '組織別集計');
+
+  const today = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `精算記録_${today}.xlsx`);
+}
+
+init();
+</script>
+</body>
+</html>
